@@ -602,6 +602,7 @@ long moveDomeCad( struct cadRecord *pcad )
   {
     interlockType = ecsInterlocked (interlockMess);
     if (interlockType == INTRLK_MOTION || 
+            interlockType == INTRLK_GENERATOR ||
             interlockType == INTRLK_GLOBAL ||
                   interlockType == INTRLK_NORUN)
     {
@@ -763,6 +764,7 @@ long moveShtrsCad( struct cadRecord *pcad )
   {
     interlockType = ecsInterlocked (interlockMess);
     if (interlockType == INTRLK_MOTION || 
+            interlockType == INTRLK_GENERATOR ||
            interlockType == INTRLK_GLOBAL ||
                   interlockType == INTRLK_NORUN)
     {
@@ -1022,6 +1024,7 @@ long moveVgatesCad( struct cadRecord *pcad )
   {
     interlockType = ecsInterlocked (interlockMess);
     if (interlockType == INTRLK_MOTION || 
+            interlockType == INTRLK_GENERATOR ||
             interlockType == INTRLK_GLOBAL ||
                   interlockType == INTRLK_NORUN)
     {
@@ -1260,6 +1263,7 @@ long parkCAD( struct cadRecord *pcad )
   {
     interlockType = ecsInterlocked (interlockMess);
     if (interlockType == INTRLK_MOTION || 
+            interlockType == INTRLK_GENERATOR ||
             interlockType == INTRLK_GLOBAL ||
                   interlockType == INTRLK_NORUN)
     {
@@ -1508,6 +1512,7 @@ long parkDomeCad( struct cadRecord *pcad )
   {
     interlockType = ecsInterlocked (interlockMess);
     if (interlockType == INTRLK_MOTION || 
+            interlockType == INTRLK_GENERATOR ||
             interlockType == INTRLK_GLOBAL ||
                   interlockType == INTRLK_NORUN)
     {

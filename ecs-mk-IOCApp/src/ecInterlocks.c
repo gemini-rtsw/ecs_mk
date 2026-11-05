@@ -206,7 +206,10 @@ long ecsInterlocks ( struct genSubRecord *pgsub )
     gisThermal = 0;
 
     /* write interlock states */
-  *(long *)pgsub->vala = (gisMotion||prMotion);
+  /* Generator power is not ORed in: it would fault the shutter and vent
+     gate motors, which must still close on generator (REL-5060).  The
+     CADs reject the other motion via INTRLK_GENERATOR instead. */
+  *(long *)pgsub->vala = gisMotion;
   *(long *)pgsub->valb = gisThermal;
 
   return(0);
@@ -275,7 +278,7 @@ long ecsInterlocked (char *message)
   if ((prMotion == TRUE) && (simLevel == SIMM_NONE))
   {
     strcpy (message, "ECS interlocked on Generator Power");
-    return (INTRLK_MOTION);
+    return (INTRLK_GENERATOR);
   }
 
   strcpy (message, " ");

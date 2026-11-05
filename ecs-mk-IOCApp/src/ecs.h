@@ -150,6 +150,8 @@
 #define INTRLK_MOTION  2      /* ECS motion systems are interlocked         */
 #define INTRLK_THERMAL 3      /* ECS thermal systems are interlocked        */
 #define INTRLK_GLOBAL  4      /* ECS systems are all interlocked            */
+#define INTRLK_GENERATOR 5    /* on generator power: only shutter/vent gate */
+                              /* park (close) and stop are allowed          */
 
 /* Health states */
 
