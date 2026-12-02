@@ -52,14 +52,9 @@ w 3728 2467 -100 0 n#46 ecalcs.ecalcs#66.VAL 3648 2464 3808 2464 ebos.ebos#64.DO
 w 3672 2499 -100 0 n#47 ecalcs.ecalcs#66.FLNK 3648 2496 3696 2496 3696 2432 3808 2432 ebos.ebos#64.SLNK
 w 3344 3395 -100 0 n#48 hwin.hwin#67.in 3328 3392 3328 2656 3360 2656 ecalcs.ecalcs#66.INPA
 w 3344 3251 -100 0 n#48 ecalcs.ecalcs#65.INPA 3360 3248 3328 3248 junction
-w 3312 4051 -100 0 n#49 hwin.hwin#69.in 3264 4048 3360 4048 ecalcs.ecalcs#68.INPA
-w 3312 4019 -100 0 n#50 hwin.hwin#70.in 3264 4016 3360 4016 ecalcs.ecalcs#68.INPB
-w 3312 3987 -100 0 n#51 hwin.hwin#71.in 3264 3984 3360 3984 ecalcs.ecalcs#68.INPC
-w 3312 3955 -100 0 n#52 hwin.hwin#72.in 3264 3952 3360 3952 ecalcs.ecalcs#68.INPD
-w 3312 3923 -100 0 n#53 hwin.hwin#73.in 3264 3920 3360 3920 ecalcs.ecalcs#68.INPE
 s 1196 3534 100 0 The macro motor was introduced to preserve the old motor names
 s 1196 3510 100 0 It could not be used as the root of the rest of the records because of name length constrains
-s 2880 3488 100 0 Shutter-only copy of ecsMotorControl: NewPosition/DriveEnable held at 0 while AcLatch is set (autoclose running, then until the motor is stopped)
+s 2880 3488 100 0 Shutter-only copy of ecsMotorControl: NewPosition/DriveEnable held at 0 while $(top)shtrAcLatch is set (set during autoclose, cleared after the end-of-sequence stop)
 [cell use]
 use bd200tr -768 1136 100 0 bd200tr#55
 xform 0 1872 2816
@@ -189,29 +184,5 @@ p 3360 2656 75 1024 -1 pproc(INPA):CP
 p 3425 2137 100 0 0 DESC:DriveEnable 0 while AC latch is set
 use hwin 3136 3376 100 0 hwin#67
 xform 0 3232 3392
-p 2880 3386 100 0 -1 val(in):$(top)$(dev)AcLatch
-use ecalcs 3360 3600 100 0 ecalcs#68
-xform 0 3504 3840
-p 3425 3553 100 0 1 CALC:(A!=0)||(C&&((B!=0)||D||E))
-p 3423 3578 100 1024 1 name:$(top)$(dev)AcLatch
-p 3425 3529 100 0 0 DESC:1 = hold NewPos/DrvEna low (autoclose)
-p 3360 4048 75 1024 -1 pproc(INPA):CP
-p 3360 4016 75 1024 -1 pproc(INPB):CP
-p 3360 3952 75 1024 -1 pproc(INPD):CP
-p 3360 3920 75 1024 -1 pproc(INPE):CP
-use hwin 3072 4032 100 0 hwin#69
-xform 0 3168 4048
-p 2752 4042 100 0 -1 val(in):$(top)powSeq4calcword4
-use hwin 3072 4000 100 0 hwin#70
-xform 0 3168 4016
-p 2752 4010 100 0 -1 val(in):$(top)$(motor)motor.MODE
-use hwin 3072 3968 100 0 hwin#71
-xform 0 3168 3984
-p 2752 3978 100 0 -1 val(in):$(top)$(dev)AcLatch
-use hwin 3072 3936 100 0 hwin#72
-xform 0 3168 3952
-p 2752 3946 100 0 -1 val(in):$(top)$(dev)PosCalc
-use hwin 3072 3904 100 0 hwin#73
-xform 0 3168 3920
-p 2752 3914 100 0 -1 val(in):$(top)$(dev)DrvCalc
+p 2880 3386 100 0 -1 val(in):$(top)shtrAcLatch
 [comments]

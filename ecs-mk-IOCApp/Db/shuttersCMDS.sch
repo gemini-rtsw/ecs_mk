@@ -1,5 +1,5 @@
 [schematic2]
-uniq 27
+uniq 29
 [tools]
 [detail]
 w -320 803 100 0 n#1 stopShtrs.stopShtrs#564.bsFlnk -544 800 -96 800 junction
@@ -47,7 +47,10 @@ w -432 1347 100 0 n#3 moveShtrs.moveShtrs#563.tsFlnk -544 1344 -320 1344 -320 96
 w -758 -622 -100 0 n#2 inhier.bsMode.P -768 -640 -224 -640 -224 -384 junction
 w 1280 1715 -100 0 n#25 hwin.hwin#691.in 1232 1712 1328 1712 ecalcouts.ecalcouts#690.INPA
 w 1664 1491 -100 0 n#26 ecalcouts.ecalcouts#690.OUT 1616 1488 1712 1488 hwout.hwout#692.outp
-s 760 1824 100 0 Autoclose end: STOP both shutters (stopShtrs START) when powSeq4calcword4 goes from non-zero to 0 (Init)
+w 1280 2371 -100 0 n#27 hwin.hwin#694.in 1232 2368 1328 2368 ecalcs.ecalcs#693.INPA
+w 1280 2307 -100 0 n#28 hwin.hwin#695.in 1232 2304 1328 2304 ecalcs.ecalcs#693.INPC
+s 760 1824 100 0 Autoclose end: when powSeq4calcword4 goes non-zero -> 0 (Init), run shtrAcStopSeq (in stopShtrs): STOP both shutters, then clear shtrAcLatch
+s 760 2480 100 0 Shared autoclose latch: 1 while the sequence runs, held until shtrAcClear (stopShtrs fan LNK3) clears it after a stop
 s 816 -736 100 0 Completely rewritten
 s 816 -704 100 0 Modified 09/Jul/99, Pedro Gigoux
 s 816 -672 100 0 Added shutter offsets
@@ -141,9 +144,9 @@ xform 0 1472 1520
 p 1392 1222 100 0 1 CALC:A
 p 1392 1198 100 0 1 OOPT:Transition To Zero
 p 1392 1174 100 0 1 DOPT:Use OCAL
-p 1392 1150 100 0 1 OCAL:3
+p 1392 1150 100 0 1 OCAL:1
 p 1390 1246 100 1024 1 name:$(top)shtrAcStop
-p 1392 1126 100 0 0 DESC:STOP shutters when autoclose seq ends
+p 1392 1126 100 0 0 DESC:Run shtrAcStopSeq at autoclose seq end
 p 1328 1712 75 1024 -1 pproc(INPA):CP
 p 1616 1488 75 1024 -1 pproc(OUT):PP
 use hwin 1040 1696 100 0 hwin#691
@@ -151,5 +154,17 @@ xform 0 1136 1712
 p 760 1706 100 0 -1 val(in):$(top)powSeq4calcword4
 use hwout 1712 1472 100 0 hwout#692
 xform 0 1808 1488
-p 1919 1482 100 0 -1 val(outp):$(top)stopShtrs.DIR
+p 1919 1482 100 0 -1 val(outp):$(top)shtrAcStopSeq.PROC
+use ecalcs 1328 1920 100 0 ecalcs#693
+xform 0 1472 2160
+p 1393 1873 100 0 1 CALC:(A!=0)||C
+p 1391 1898 100 1024 1 name:$(top)shtrAcLatch
+p 1393 1849 100 0 0 DESC:1 = hold shutter flags low (autoclose)
+p 1328 2368 75 1024 -1 pproc(INPA):CP
+use hwin 1040 2352 100 0 hwin#694
+xform 0 1136 2368
+p 760 2362 100 0 -1 val(in):$(top)powSeq4calcword4
+use hwin 1040 2288 100 0 hwin#695
+xform 0 1136 2304
+p 760 2298 100 0 -1 val(in):$(top)shtrAcLatch
 [comments]
