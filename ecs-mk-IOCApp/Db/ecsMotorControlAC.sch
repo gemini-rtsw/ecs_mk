@@ -54,7 +54,7 @@ w 3344 3395 -100 0 n#48 hwin.hwin#67.in 3328 3392 3328 2656 3360 2656 ecalcs.eca
 w 3344 3251 -100 0 n#48 ecalcs.ecalcs#65.INPA 3360 3248 3328 3248 junction
 s 1196 3534 100 0 The macro motor was introduced to preserve the old motor names
 s 1196 3510 100 0 It could not be used as the root of the rest of the records because of name length constrains
-s 2880 3488 100 0 Shutter-only copy of ecsMotorControl: NewPosition/DriveEnable gated to 0 while autocloseTimerState is ON
+s 2880 3488 100 0 Shutter-only copy of ecsMotorControl: NewPosition/DriveEnable forced to 0 unless autocloseTimerState is 1 (autoclose Ready)
 [cell use]
 use bd200tr -768 1136 100 0 bd200tr#55
 xform 0 1872 2816
@@ -172,13 +172,13 @@ p 3873 2271 100 0 1 ZNAM:clear
 p 3875 2247 100 0 1 ONAM:set
 use ecalcs 3360 2800 100 0 ecalcs#65
 xform 0 3504 3040
-p 3425 2753 100 0 1 CALC:A?0:B
+p 3425 2753 100 0 1 CALC:A?B:0
 p 3423 2778 100 1024 1 name:$(top)$(dev)NewPosGate
 p 3360 3248 75 1024 -1 pproc(INPA):CP
 p 3425 2729 100 0 0 DESC:NewPosition gated low during autoclose
 use ecalcs 3360 2208 100 0 ecalcs#66
 xform 0 3504 2448
-p 3425 2161 100 0 1 CALC:A?0:B
+p 3425 2161 100 0 1 CALC:A?B:0
 p 3425 2185 100 1024 1 name:$(top)$(dev)DrvEnaGate
 p 3360 2656 75 1024 -1 pproc(INPA):CP
 p 3425 2137 100 0 0 DESC:DriveEnable gated low during autoclose
