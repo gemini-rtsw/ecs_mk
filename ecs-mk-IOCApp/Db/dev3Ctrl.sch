@@ -24,7 +24,7 @@ w 1264 595 100 0 n#18 hwout.hwout#391.outp 1536 592 992 592 ecsMotorControlAC.ec
 w 1264 739 100 0 n#19 hwout.hwout#387.outp 1536 736 992 736 ecsMotorControlAC.ecsMotorControlAC#383.NewPosition
 s 1104 -688 100 0 Pedro Gigoux, 14/May/99
 s 1104 -656 100 0 Added flink output
-s 60 1430 100 0 Uses ecsMotorControlAC: NewPosition/DriveEnable forced to 0 unless shutter autoclose sequence is Init
+s 60 1430 100 0 Uses ecsMotorControlAC: NewPosition/DriveEnable held at 0 by AcLatch (autoclose running, then until the motor is stopped)
 [cell use]
 use outhier 1584 688 100 0 carMess
 xform 0 1552 688

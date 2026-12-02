@@ -1,5 +1,5 @@
 [schematic2]
-uniq 25
+uniq 27
 [tools]
 [detail]
 w -320 803 100 0 n#1 stopShtrs.stopShtrs#564.bsFlnk -544 800 -96 800 junction
@@ -45,6 +45,9 @@ w 480 675 100 0 n#23 dev3Ctrl.dev3Ctrl#534.carMess 448 672 512 672 512 640 608 6
 w 528 707 100 0 n#24 dev3Ctrl.dev3Ctrl#534.car 448 704 608 704 ecars.ecars#328.IVAL
 w -432 1347 100 0 n#3 moveShtrs.moveShtrs#563.tsFlnk -544 1344 -320 1344 -320 960 junction
 w -758 -622 -100 0 n#2 inhier.bsMode.P -768 -640 -224 -640 -224 -384 junction
+w 1280 1715 -100 0 n#25 hwin.hwin#691.in 1232 1712 1328 1712 ecalcouts.ecalcouts#690.INPA
+w 1664 1491 -100 0 n#26 ecalcouts.ecalcouts#690.OUT 1616 1488 1712 1488 hwout.hwout#692.outp
+s 760 1824 100 0 Autoclose end: STOP both shutters (stopShtrs START) when powSeq4calcword4 goes from non-zero to 0 (Init)
 s 816 -736 100 0 Completely rewritten
 s 816 -704 100 0 Modified 09/Jul/99, Pedro Gigoux
 s 816 -672 100 0 Added shutter offsets
@@ -133,4 +136,20 @@ p 63 -25 100 0 1 set0:motor botShtr
 p 63 -50 100 0 1 set1:hs $(bsHs)
 p 63 -75 100 0 1 set2:enc $(bsEnc)
 p 63 -100 100 0 1 set3:posdmd $(bsPosDmd)
+use ecalcouts 1328 1264 100 0 ecalcouts#690
+xform 0 1472 1520
+p 1392 1222 100 0 1 CALC:A
+p 1392 1198 100 0 1 OOPT:Transition To Zero
+p 1392 1174 100 0 1 DOPT:Use OCAL
+p 1392 1150 100 0 1 OCAL:3
+p 1390 1246 100 1024 1 name:$(top)shtrAcStop
+p 1392 1126 100 0 0 DESC:STOP shutters when autoclose seq ends
+p 1328 1712 75 1024 -1 pproc(INPA):CP
+p 1616 1488 75 1024 -1 pproc(OUT):PP
+use hwin 1040 1696 100 0 hwin#691
+xform 0 1136 1712
+p 760 1706 100 0 -1 val(in):$(top)powSeq4calcword4
+use hwout 1712 1472 100 0 hwout#692
+xform 0 1808 1488
+p 1919 1482 100 0 -1 val(outp):$(top)stopShtrs.DIR
 [comments]
