@@ -94,6 +94,10 @@ cp -r db $RPM_BUILD_ROOT/%{_prefix}/%{name}
 cp -r bin $RPM_BUILD_ROOT/%{_prefix}/%{name}
 # cp -r include $RPM_BUILD_ROOT/%{_prefix}/%{name}
 cp -r configure $RPM_BUILD_ROOT/%{_prefix}/%{name}
+# The crate's PPCBug parameters (bootsmith MKO-PROD-ECS*) TFTP ecs.boot and run
+# stecs from the top directory, so dbd/ and db/ resolve relative to it.
+ln -s bin/RTEMS-mvme2700/ecs-mk-IOC.boot   $RPM_BUILD_ROOT/%{_prefix}/%{name}/ecs.boot
+ln -s bin/RTEMS-mvme2700/stecs-mk-IOC.boot $RPM_BUILD_ROOT/%{_prefix}/%{name}/stecs
 
 
 %postun
@@ -112,6 +116,8 @@ rm -rf $RPM_BUILD_ROOT
    /%{_prefix}/%{name}/dbd
 #   /%{_prefix}/%{name}/include
    /%{_prefix}/%{name}/configure
+   /%{_prefix}/%{name}/ecs.boot
+   /%{_prefix}/%{name}/stecs
 
 %files devel
 %defattr(-,root,root)
