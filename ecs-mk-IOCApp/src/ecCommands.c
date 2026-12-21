@@ -71,6 +71,8 @@
 #include "ecs.h"
 
 #include <dbEvent.h>
+#include <dbAccess.h>
+#include <callback.h>
 
 #include <cadRecord.h>
 #include <cad.h>
@@ -738,6 +740,198 @@ long moveDomeCad( struct cadRecord *pcad )
  */
 /* *INDENT-ON* */
 
+/*
+ * Shutter stop-before-move (GNFR-74701)
+ *
+ * A new shutter demand must not be written into the motor record while
+ * that motor is still busy: the record then starts a new move on stale
+ * drive handshake bits (DRV set, DRV_ACK already dropped by the PLC),
+ * drops the drive and leaves the shutter stopped short of its demand
+ * until an ECS init or a MOVE from the DM.
+ *
+ * So when a shutter is busy, moveShtrsCad sends it a STOP and keeps the
+ * new demand pending.  A callback polls the motor and sends the pending
+ * MOVE once the motor is idle.  A newer demand replaces the pending one;
+ * a shutter STOP or PARK cancels it.  All state is read and changed with
+ * the moveShtrs lock set held, which also holds both shutter motors and
+ * the stopShtrs/parkShtrs CADs (they share links).
+ */
+
+/* ecsMotorRecord MSTA values (ecsmotorrecord ecsMotorRecordDefs.h) */
+#define SHTR_MOTOR_IDLE      2
+#define SHTR_MOTOR_WRITING   3
+#define SHTR_MOTOR_STOPPING  7
+
+#define SHTR_MOVE_NOW        0
+#define SHTR_STOP_SENT       1
+#define SHTR_DEFERRED        2
+
+#define SHTR_POLL_SEC        0.1     /* motor poll period while stopping  */
+#define SHTR_STOP_TMO_SEC   10.0     /* give up on the pending move after */
+
+typedef struct
+{
+  const char       *label;           /* "top" or "bottom", for messages   */
+  const char       *motor;           /* motor record name after $(top)    */
+  struct cadRecord *pcad;            /* the moveShtrs CAD                 */
+  long             *pMode;           /* CAD output holding the motor MODE */
+  int               ready;           /* addresses looked up               */
+  int               pending;         /* STOP sent, MOVE still to send     */
+  double            target;          /* pending demand position           */
+  double            waited;          /* seconds spent waiting for idle    */
+  DBADDR            msta, mode, val, proc;
+  CALLBACK          cb;
+} shtrMove;
+
+static shtrMove topShtr = { "top",    "topShtrmotor" };
+static shtrMove botShtr = { "bottom", "botShtrmotor" };
+
+static void shtrPoll( CALLBACK *pcb );
+
+static int shtrSetup( shtrMove *ps, struct cadRecord *pcad, long *pMode )
+{
+  char name[PVNAME_STRINGSZ + 16];
+  int  plen;
+
+  if (ps->ready)
+    return 1;
+
+  /* the CAD is $(top)moveShtrs; the motors are $(top)<motor> */
+  plen = (int)strlen(pcad->name) - (int)strlen("moveShtrs");
+  if (plen < 0)
+    return 0;
+
+  sprintf(name, "%.*s%s.MSTA", plen, pcad->name, ps->motor);
+  if (dbNameToAddr(name, &ps->msta)) goto fail;
+  sprintf(name, "%.*s%s.MODE", plen, pcad->name, ps->motor);
+  if (dbNameToAddr(name, &ps->mode)) goto fail;
+  sprintf(name, "%.*s%s.VAL", plen, pcad->name, ps->motor);
+  if (dbNameToAddr(name, &ps->val)) goto fail;
+  sprintf(name, "%.*s%s.PROC", plen, pcad->name, ps->motor);
+  if (dbNameToAddr(name, &ps->proc)) goto fail;
+
+  ps->pcad  = pcad;
+  ps->pMode = pMode;
+  callbackSetCallback(shtrPoll, &ps->cb);
+  callbackSetUser(ps, &ps->cb);
+  callbackSetPriority(priorityLow, &ps->cb);
+  ps->ready = 1;
+  return 1;
+
+fail:
+  errlogSevPrintf(errlogMajor, "moveShtrs: no record %s, stop-before-move disabled\n", name);
+  return 0;
+}
+
+static long shtrMsta( shtrMove *ps )
+{
+  long msta = SHTR_MOTOR_IDLE;
+  long n = 1;
+
+  dbGetField(&ps->msta, DBR_LONG, &msta, NULL, &n, NULL);
+  return msta;
+}
+
+/*
+ * Called from moveShtrsCad (lock set held) with a new demand.  Returns:
+ *   SHTR_MOVE_NOW  motor idle: the caller writes the MOVE as before
+ *   SHTR_STOP_SENT motor busy: STOP written to the CAD output, process it
+ *   SHTR_DEFERRED  a STOP is already in progress: only the target changed
+ */
+static int shtrDefer( shtrMove *ps, struct cadRecord *pcad, long *pMode, double target )
+{
+  long msta;
+
+  if (!shtrSetup(ps, pcad, pMode))
+    return SHTR_MOVE_NOW;
+
+  if (ps->pending)
+  {
+    ps->target = target;
+    errlogSevPrintf(errlogInfo, "moveShtrs: %s shutter still stopping, new demand %g\n",
+                    ps->label, target);
+    return SHTR_DEFERRED;
+  }
+
+  msta = shtrMsta(ps);
+  if (msta < SHTR_MOTOR_WRITING || msta > SHTR_MOTOR_STOPPING)
+    return SHTR_MOVE_NOW;
+
+  *ps->pMode  = STOP;
+  ps->pending = 1;
+  ps->target  = target;
+  ps->waited  = 0.0;
+  callbackRequestDelayed(&ps->cb, SHTR_POLL_SEC);
+  errlogSevPrintf(errlogInfo, "moveShtrs: %s shutter busy (msta=%ld), stop before demand %g\n",
+                  ps->label, msta, target);
+  return SHTR_STOP_SENT;
+}
+
+static void shtrPoll( CALLBACK *pcb )
+{
+  shtrMove *ps;
+  long      msta;
+  double    target;
+  epicsEnum16 mode = MOVE;
+  epicsUInt8  one  = 1;
+  long      interlockType;
+  char      interlockMess[40];
+
+  callbackGetUser(ps, pcb);
+  dbScanLock((dbCommon *)ps->pcad);
+
+  if (!ps->pending)                  /* cancelled by a shutter STOP/PARK */
+  {
+    dbScanUnlock((dbCommon *)ps->pcad);
+    return;
+  }
+
+  msta = shtrMsta(ps);
+  if (msta >= SHTR_MOTOR_WRITING && msta <= SHTR_MOTOR_STOPPING &&
+      ps->waited < SHTR_STOP_TMO_SEC)
+  {
+    ps->waited += SHTR_POLL_SEC;
+    callbackRequestDelayed(&ps->cb, SHTR_POLL_SEC);
+    dbScanUnlock((dbCommon *)ps->pcad);
+    return;
+  }
+
+  ps->pending = 0;
+  interlockType = ecsInterlocked(interlockMess);
+  if (interlockType == INTRLK_MOTION || interlockType == INTRLK_GLOBAL ||
+      interlockType == INTRLK_NORUN)
+  {
+    errlogSevPrintf(errlogMajor, "moveShtrs: %s shutter demand %g dropped: %s\n",
+                    ps->label, ps->target, interlockMess);
+    dbScanUnlock((dbCommon *)ps->pcad);
+    return;
+  }
+  if (msta != SHTR_MOTOR_IDLE)
+  {
+    errlogSevPrintf(errlogMajor, "moveShtrs: %s shutter not idle after stop (msta=%ld), demand %g dropped\n",
+                    ps->label, msta, ps->target);
+    dbScanUnlock((dbCommon *)ps->pcad);
+    return;
+  }
+
+  target = ps->target;
+  *ps->pMode = MOVE;                 /* keep the CAD output in step */
+  dbPutField(&ps->val,  DBR_DOUBLE, &target, 1);
+  dbPutField(&ps->mode, DBR_ENUM,   &mode,   1);
+  dbPutField(&ps->proc, DBR_UCHAR,  &one,    1);
+  errlogSevPrintf(errlogInfo, "moveShtrs: %s shutter stopped, moving to %g\n", ps->label, target);
+  dbScanUnlock((dbCommon *)ps->pcad);
+}
+
+/* A shutter STOP or PARK wins over a pending move (lock set held). */
+static void shtrCancelPending( void )
+{
+  if (topShtr.pending || botShtr.pending)
+    errlogSevPrintf(errlogInfo, "moveShtrs: pending shutter move cancelled\n");
+  topShtr.pending = 0;
+  botShtr.pending = 0;
+}
+
 long moveShtrsCad( struct cadRecord *pcad )
 {
   long   ret;                        /* CAD return status                   */
@@ -752,6 +946,7 @@ long moveShtrsCad( struct cadRecord *pcad )
   double tsOff;			     /* top shutter offset                  */
   double bsOff;			     /* top shutter offset                  */
   long   fanSel = 0;                 /* flnk fanout select                  */
+  int    shtrState;                  /* stop-before-move result (GNFR-74701)*/
   long   debug;                      /* debug level                         */
   long interlockType;
   char interlockMess[40];
@@ -766,6 +961,7 @@ long moveShtrsCad( struct cadRecord *pcad )
            interlockType == INTRLK_GLOBAL ||
                   interlockType == INTRLK_NORUN)
     {
+      shtrCancelPending();             /* no deferred move past an interlock */
       strcpy (pcad->mess, interlockMess);
       return CAD_REJECT ;
     }
@@ -894,25 +1090,27 @@ errlogSevPrintf(errlogInfo, "moveShtrs: tsDmdPos=%g, bsDmdPos=%g, tsOff=%g, bsOf
         {                                            /* bottom is below top */
           if (tsType != ALL_BLANKS)
           {                                         /* don't write if blank */
-	    if (*(long *)pcad->vala == MOVE)
-	    {
-		*(long *)pcad->vala = STOP;         /* if it is already moving, we need to stop it so it can process the new demand */ 
-	        errlogSevPrintf(errlogInfo, "moveShtrs: top shutter still moving, applying stop before next move\n");
-	    }
-            fanSel = (fanSel + 1);                        /* enable ts FLNK */
-            *(long *)pcad->vala = MOVE;  /* Write tsh MOVE demand state out */
-            *(double *)pcad->valb = tsDmdPos - tsOff; /* Write tsh demand pos out */
+            shtrState = shtrDefer(&topShtr, pcad, (long *)pcad->vala, tsDmdPos - tsOff);
+            if (shtrState == SHTR_STOP_SENT)
+              fanSel = (fanSel + 1);           /* process ts to apply STOP */
+            else if (shtrState == SHTR_MOVE_NOW)
+            {
+              fanSel = (fanSel + 1);                      /* enable ts FLNK */
+              *(long *)pcad->vala = MOVE;  /* Write tsh MOVE demand state out */
+              *(double *)pcad->valb = tsDmdPos - tsOff; /* Write tsh demand pos out */
+            }
           }
           if (bsType != ALL_BLANKS)
           {                                         /* don't write if blank */
-	    if (*(long *)pcad->valc == MOVE)
-	    {
-		*(long *)pcad->valc = STOP; /* if it is already moving, we need to stop it so it can process the new demand */
-	        errlogSevPrintf(errlogInfo, "moveShtrs: bottom shutter still moving, applying stop before next move\n");
-	    }
-            fanSel = (fanSel + 2);                        /* enable bs FLNK */
-            *(long *)pcad->valc = MOVE;  /* Write bsh MOVE demand state out */
-            *(double *)pcad->vald = bsDmdPos - bsOff; /* Write bsh demand pos out */
+            shtrState = shtrDefer(&botShtr, pcad, (long *)pcad->valc, bsDmdPos - bsOff);
+            if (shtrState == SHTR_STOP_SENT)
+              fanSel = (fanSel + 2);           /* process bs to apply STOP */
+            else if (shtrState == SHTR_MOVE_NOW)
+            {
+              fanSel = (fanSel + 2);                      /* enable bs FLNK */
+              *(long *)pcad->valc = MOVE;  /* Write bsh MOVE demand state out */
+              *(double *)pcad->vald = bsDmdPos - bsOff; /* Write bsh demand pos out */
+            }
           }
           if (debug)
             errlogSevPrintf(errlogInfo, "moveShtrsCad: ACCEPTED el. demands: tsh = %f, bsh = %f\n",
@@ -1835,6 +2033,7 @@ long parkShtrsCad( struct cadRecord *pcad )
       break;
 
     case menuDirectiveSTART:
+      shtrCancelPending();             /* STOP/PARK wins over a pending move */
       if (debug)
         errlogSevPrintf(errlogInfo, "parkShtrsCad: ACCEPTED parkShtrs command\n");
       ret = CAD_ACCEPT;
@@ -2430,6 +2629,7 @@ long stopShtrsCad( struct cadRecord *pcad )
        break;
 
     case menuDirectiveSTART:
+      shtrCancelPending();             /* STOP/PARK wins over a pending move */
       if (debug)
         errlogSevPrintf(errlogInfo, "stopShtrsCad: ACCEPTED stopShtrs command\n");
       ret = CAD_ACCEPT;
